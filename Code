@@ -1,0 +1,92 @@
+/*
+ * Proiect_Semafor_8MHz.c
+
+ */ 
+
+#define F_CPU 8000000UL
+#include <avr/io.h>
+#include <util/delay.h>
+#include <avr/interrupt.h>
+
+volatile int s = 9;
+volatile int ms = 0;
+volatile uint8_t etapa = 0;
+
+
+void display(uint8_t c) {
+    PORTC = 0x00; 
+    switch(c) {
+        case 0 : PORTC = 0b00111111; break;
+        case 1 : PORTC = 0b00000110; break;
+        case 2 : PORTC = 0b01011011; break;
+        case 3 : PORTC = 0b01001111; break;
+        case 4 : PORTC = 0b01100110; break;
+        case 5 : PORTC = 0b01101101; break;
+        case 6 : PORTC = 0b01111101; break;
+        case 7 : PORTC = 0b00000111; break;
+        case 8 : PORTC = 0b01111111; break;
+        case 9 : PORTC = 0b01101111; break;
+    }
+}
+
+
+void update_semafoare() {
+    switch(etapa) {
+        case 0: // S1 Verde (PA2), S2 Rosu (PA3)
+            PORTA = 0b00001100;
+            display(s);
+            break;
+        case 1: // Ambele Galben (PA1, PA4)
+            PORTA = 0b00010010;
+            PORTC = 0x00; 
+            break;
+        case 2: // S1 Rosu (PA0), S2 Verde (PA5)
+            PORTA = 0b00100001;
+            display(s);
+            break;
+        case 3: // Ambele Galben (PA1, PA4)
+            PORTA = 0b00010010;
+            PORTC = 0x00;
+            break;
+    }
+}
+
+void init_timer_2() {
+    SREG |= (1 << 7);        // Activare globala intreruperi
+    TCCR2 = 0b00001100;      //Mod CTC, Prescaler 64
+    
+    TCNT2 = 0;               
+    OCR2 = 124;              // Valoare calculata pentru 1ms la 8MHz cu prescaler 64
+    TIMSK |= 0b10000000;     // Activare intrerupere OCIE2
+}
+
+ISR(TIMER2_COMP_vect) {
+    ms++;
+    if(ms >= 1000) {
+        ms = 0;
+        if(s > 0) {
+            s--;
+        } else {
+            etapa++;
+            if(etapa > 3) etapa = 0;
+            
+            if(etapa == 0 || etapa == 2) s = 9; 
+            else s = 2;                        
+        }
+    }
+    update_semafoare();
+}
+
+int main(void) {
+    // Initializare Porturi
+    DDRA = 0b00111111; // PA0-PA5 iesiri semafoare
+    DDRC = 0b11111111; // Port C iesire display
+    
+    init_timer_2();
+    
+    for(;;) {
+       
+    }
+    
+    return 0;
+}
